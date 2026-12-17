@@ -1,0 +1,6 @@
+{
+  "name": "ChaloGhar — Drama-Free Wedding Convoy Solver",
+  "description": "1:00 AM winter wedding departure convoy optimizer that assigns 18+ relatives across 5 family cars with zero family feuds, elder front-seat guarantees, and instant WhatsApp departure slips.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

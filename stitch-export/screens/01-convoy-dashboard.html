@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChaloGhar — Convoy Dashboard (Stitch Screen 1)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: #0b1117; color: #fdf6e9; }
+    h1, h2, h3 { font-family: "Playfair Display", Georgia, serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden">
+  <!-- Winter Wedding Ambient Backdrop -->
+  <div class="fixed inset-0 -z-10 pointer-events-none bg-[#0a0f14]">
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_50%_14%,rgba(245,185,66,0.34),transparent_42%),radial-gradient(circle_at_18%_28%,rgba(190,18,60,0.28),transparent_45%),radial-gradient(circle_at_82%_26%,rgba(217,119,6,0.26),transparent_44%)]"></div>
+    <div class="absolute inset-0 bg-[#101018]/80"></div>
+  </div>
+
+  <!-- 3-Zone Header -->
+  <header class="border-b border-[#f5b942]/20 bg-[#121622]/80 backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
+    <div class="mx-auto max-w-7xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <div class="h-12 w-12 rounded-full overflow-hidden border border-[#f5b942]/50 bg-[#121622] shadow-[0_0_24px_rgba(245,185,66,0.28)]">
+          <img src="../assets/chaloghar-logo.jpg" alt="ChaloGhar logo" class="h-full w-full object-cover scale-110" />
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight text-[#fdf6e9]">ChaloGhar</h1>
+        <span class="rounded-full border border-[#f5b942]/35 bg-[#0d131d]/90 px-3 py-1.5 text-xs font-semibold text-[#f5b942]">Winter Wedding ▾</span>
+      </div>
+
+      <nav class="inline-flex items-center rounded-xl border border-[#f5b942]/20 bg-[#0c111a]/85 p-1">
+        <span class="rounded-lg bg-gradient-to-r from-[#f5b942] to-[#eab308] px-3.5 py-2 text-sm font-semibold text-[#101018] shadow-[0_4px_14px_rgba(245,185,66,0.3)]">Convoy</span>
+        <span class="rounded-lg px-3.5 py-2 text-sm font-semibold text-[#d6c7b2]">Live Map</span>
+        <span class="rounded-lg px-3.5 py-2 text-sm font-semibold text-[#d6c7b2]">Guests &amp; Fleet</span>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <button class="rounded-xl bg-gradient-to-r from-[#f7c552] to-[#eab308] px-4 py-2.5 text-sm font-bold text-[#101018] shadow-[0_4px_18px_rgba(245,185,66,0.3)]">Auto-Assign</button>
+        <button class="rounded-xl border border-[#f5b942]/45 bg-[#121822]/85 px-4 py-2.5 text-sm font-semibold text-[#f5b942]">AI Paste</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-6 py-7 space-y-6">
+    <!-- 4 KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-[#d6c7b2]">Total Guests</p>
+        <p class="mt-2 font-mono text-2xl font-bold text-[#fdf6e9]">18</p>
+        <p class="text-xs text-[#d6c7b2]">18 seated safely</p>
+      </div>
+      <div class="rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-[#d6c7b2]">Active Fleet</p>
+        <p class="mt-2 font-mono text-2xl font-bold text-[#fdf6e9]">5</p>
+        <p class="text-xs text-[#d6c7b2]">26 total seats · 16 bags</p>
+      </div>
+      <div class="rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-[#d6c7b2]">Overflow Tray</p>
+        <p class="mt-2 font-mono text-2xl font-bold text-emerald-400">0</p>
+        <p class="text-xs text-[#d6c7b2]">Everyone has a ride</p>
+      </div>
+      <div class="rounded-2xl border border-emerald-400/30 border-t-emerald-300/45 bg-[#151c24]/78 p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex items-center justify-between">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Peace Score</p>
+          <p class="mt-2 text-xl font-bold text-emerald-300">100% Peace</p>
+          <p class="text-xs text-[#d6c7b2]">0 rule conflicts</p>
+        </div>
+        <svg viewBox="0 0 56 56" class="h-14 w-14">
+          <circle cx="28" cy="28" r="22" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="5" />
+          <circle cx="28" cy="28" r="22" fill="none" stroke="#10b981" stroke-width="5" stroke-dasharray="138" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 28 28)" />
+          <text x="28" y="32" text-anchor="middle" fill="#10b981" font-size="11" font-weight="700" font-family="JetBrains Mono">100%</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Departure Progress & Quick Actions -->
+    <section class="rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 p-4 backdrop-blur-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex-1 space-y-2">
+        <div class="flex items-center justify-between text-xs font-semibold">
+          <span class="text-[#fdf6e9]">Departure Progress · Winter Wedding</span>
+          <span class="font-mono text-[#f5b942]">0 / 18 Departed (0%)</span>
+        </div>
+        <div class="h-2.5 w-full rounded-full bg-[#0d141d] overflow-hidden border border-white/10">
+          <div class="h-full w-1/5 rounded-full bg-gradient-to-r from-[#f5b942] to-emerald-400"></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="rounded-xl border border-amber-400/30 bg-[#0d141d]/90 px-3 py-2 text-xs font-semibold text-[#fdf6e9]">+ Guest</button>
+        <button class="rounded-xl border border-amber-400/30 bg-[#0d141d]/90 px-3 py-2 text-xs font-semibold text-[#fdf6e9]">+ Car</button>
+        <button class="rounded-xl border border-amber-400/30 bg-[#0d141d]/90 px-3 py-2 text-xs font-semibold text-[#f5b942]">Copy All</button>
+        <button class="rounded-xl border border-white/15 bg-[#0d141d]/90 px-3 py-2 text-xs font-semibold text-[#d6c7b2]">Reset</button>
+      </div>
+    </section>
+
+    <!-- Chaos Simulator -->
+    <section class="flex flex-wrap items-center justify-center gap-3">
+      <button class="rounded-full border border-amber-400/25 bg-[#151c24]/75 px-5 py-2.5 text-sm font-semibold text-[#fdf6e9]">+ Late Uncle</button>
+      <button class="rounded-full border border-rose-400/35 bg-[#151c24]/75 px-5 py-2.5 text-sm font-semibold text-rose-200">Flat Tire</button>
+      <button class="rounded-full border border-amber-400/30 bg-[#151c24]/75 px-5 py-2.5 text-sm font-semibold text-amber-200">New Feud</button>
+    </section>
+
+    <!-- Stop Filter Pills -->
+    <section class="flex flex-wrap items-center gap-2">
+      <span class="rounded-full bg-gradient-to-r from-[#f7c552] to-[#eab308] px-4 py-1.5 text-xs font-bold text-[#101018]">All Stops</span>
+      <span class="rounded-full border border-white/15 bg-[#151c24]/75 px-4 py-1.5 text-xs font-semibold text-[#d6c7b2]">Hotel Taj</span>
+      <span class="rounded-full border border-white/15 bg-[#151c24]/75 px-4 py-1.5 text-xs font-semibold text-[#d6c7b2]">Grand Palace</span>
+      <span class="rounded-full border border-white/15 bg-[#151c24]/75 px-4 py-1.5 text-xs font-semibold text-[#d6c7b2]">Railway Station</span>
+      <span class="rounded-full border border-white/15 bg-[#151c24]/75 px-4 py-1.5 text-xs font-semibold text-[#d6c7b2]">Airport</span>
+    </section>
+
+    <!-- 3-Column Car Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      <!-- Car 1 -->
+      <article class="relative overflow-hidden rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex flex-col">
+        <div class="relative h-28 overflow-hidden">
+          <img src="../assets/car_innova_crysta_1797505759964.jpg" alt="Innova Crysta" class="h-full w-full object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#151c24] via-[#151c24]/55 to-transparent"></div>
+          <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500"></div>
+          <div class="absolute inset-x-4 bottom-2.5 flex items-end justify-between">
+            <div>
+              <p class="font-mono text-[11px] font-bold text-amber-300">Car 1 · Gate 1</p>
+              <h3 class="text-lg font-bold text-[#fdf6e9]">Innova Crysta</h3>
+              <p class="text-xs text-[#d6c7b2]">Driver: Rajesh Sharma</p>
+            </div>
+            <span class="rounded-full border border-emerald-500/45 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">Ready</span>
+          </div>
+        </div>
+        <div class="p-4 space-y-4 flex-1">
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Seats</span><span>4/6</span></div>
+              <div class="h-2 rounded-full bg-[#0d141d]"><div class="h-full w-2/3 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Trunk</span><span>3/4</span></div>
+              <div class="h-full max-h-2 rounded-full bg-[#0d141d]"><div class="h-full w-3/4 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400"></div></div>
+            </div>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Dadi Shanta</p><p class="text-[11px] text-[#d6c7b2]">Sharma · Hotel Taj · 1 bag</p></div>
+              <span class="rounded border border-amber-400/35 bg-amber-400/12 px-1.5 py-0.5 text-[10px] text-amber-200">Front Seat</span>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Uncle Ramesh</p><p class="text-[11px] text-[#d6c7b2]">Sharma · Hotel Taj · 1 bag</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-white/10 px-4 py-3 flex items-center justify-between text-xs">
+          <span class="text-emerald-300 font-semibold">Valid · 0 Conflicts</span>
+          <button class="rounded-lg border border-amber-400/35 bg-amber-400/12 px-3 py-1.5 font-semibold text-[#f5b942]">Copy Slip</button>
+        </div>
+      </article>
+
+      <!-- Car 2 -->
+      <article class="relative overflow-hidden rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex flex-col">
+        <div class="relative h-28 overflow-hidden">
+          <img src="../assets/car_innova_hycross_1797505760832.jpg" alt="Innova Hycross" class="h-full w-full object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#151c24] via-[#151c24]/55 to-transparent"></div>
+          <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-300 via-cyan-400 to-emerald-400"></div>
+          <div class="absolute inset-x-4 bottom-2.5 flex items-end justify-between">
+            <div>
+              <p class="font-mono text-[11px] font-bold text-teal-300">Car 2 · Gate 2</p>
+              <h3 class="text-lg font-bold text-[#fdf6e9]">Innova Hycross</h3>
+              <p class="text-xs text-[#d6c7b2]">Driver: Vikram Patel</p>
+            </div>
+            <span class="rounded-full border border-emerald-500/45 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">Ready</span>
+          </div>
+        </div>
+        <div class="p-4 space-y-4 flex-1">
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Seats</span><span>4/6</span></div>
+              <div class="h-2 rounded-full bg-[#0d141d]"><div class="h-full w-2/3 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Trunk</span><span>2/4</span></div>
+              <div class="h-2 rounded-full bg-[#0d141d]"><div class="h-full w-1/2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"></div></div>
+            </div>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Nanaji Harish</p><p class="text-[11px] text-[#d6c7b2]">Verma · Grand Palace · 1 bag</p></div>
+              <span class="rounded border border-amber-400/35 bg-amber-400/12 px-1.5 py-0.5 text-[10px] text-amber-200">Front Seat</span>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Uncle Mahesh</p><p class="text-[11px] text-[#d6c7b2]">Verma · Grand Palace · 1 bag</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-white/10 px-4 py-3 flex items-center justify-between text-xs">
+          <span class="text-emerald-300 font-semibold">Valid · 0 Conflicts</span>
+          <button class="rounded-lg border border-amber-400/35 bg-amber-400/12 px-3 py-1.5 font-semibold text-[#f5b942]">Copy Slip</button>
+        </div>
+      </article>
+
+      <!-- Car 3 -->
+      <article class="relative overflow-hidden rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex flex-col">
+        <div class="relative h-28 overflow-hidden">
+          <img src="../assets/car_maruti_ertiga_1797505760076.jpg" alt="Maruti Ertiga" class="h-full w-full object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#151c24] via-[#151c24]/55 to-transparent"></div>
+          <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-orange-300 via-rose-400 to-amber-400"></div>
+          <div class="absolute inset-x-4 bottom-2.5 flex items-end justify-between">
+            <div>
+              <p class="font-mono text-[11px] font-bold text-orange-300">Car 3 · Gate 1</p>
+              <h3 class="text-lg font-bold text-[#fdf6e9]">Maruti Ertiga</h3>
+              <p class="text-xs text-[#d6c7b2]">Driver: Suresh Verma</p>
+            </div>
+            <span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-200">Boarding</span>
+          </div>
+        </div>
+        <div class="p-4 space-y-4 flex-1">
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Seats</span><span>4/5</span></div>
+              <div class="h-2 rounded-full bg-[#0d141d]"><div class="h-full w-4/5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between font-mono text-[#d6c7b2] mb-1"><span>Trunk</span><span>2/3</span></div>
+              <div class="h-2 rounded-full bg-[#0d141d]"><div class="h-full w-2/3 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"></div></div>
+            </div>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Dadaji Mohan</p><p class="text-[11px] text-[#d6c7b2]">Patel · Railway Station · 1 bag</p></div>
+              <span class="rounded border border-amber-400/35 bg-amber-400/12 px-1.5 py-0.5 text-[10px] text-amber-200">Front Seat</span>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-[#0d141d]/85 px-3 py-2 flex items-center justify-between">
+              <div><p class="font-semibold text-[#fdf6e9]">Uncle Jayesh</p><p class="text-[11px] text-[#d6c7b2]">Patel · Railway Station · 1 bag</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="border-t border-white/10 px-4 py-3 flex items-center justify-between text-xs">
+          <span class="text-emerald-300 font-semibold">Valid · 0 Conflicts</span>
+          <button class="rounded-lg border border-amber-400/35 bg-amber-400/12 px-3 py-1.5 font-semibold text-[#f5b942]">Copy Slip</button>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

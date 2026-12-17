@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChaloGhar — Live Convoy Route Map (Stitch Screen 2)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: #0b1117; color: #fdf6e9; }
+    h1, h2, h3 { font-family: "Playfair Display", Georgia, serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; }
+  </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden">
+  <div class="fixed inset-0 -z-10 pointer-events-none bg-[#101018]"></div>
+
+  <header class="border-b border-[#f5b942]/20 bg-[#121622]/80 backdrop-blur-xl">
+    <div class="mx-auto max-w-7xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 px-6 py-3.5">
+      <div class="flex items-center gap-3">
+        <div class="h-12 w-12 rounded-full overflow-hidden border border-[#f5b942]/50 bg-[#121622]">
+          <img src="../assets/chaloghar-logo.jpg" alt="ChaloGhar logo" class="h-full w-full object-cover scale-110" />
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight text-[#fdf6e9]">ChaloGhar</h1>
+        <span class="rounded-full border border-[#f5b942]/35 bg-[#0d131d]/90 px-3 py-1.5 text-xs font-semibold text-[#f5b942]">Winter Wedding ▾</span>
+      </div>
+
+      <nav class="inline-flex items-center rounded-xl border border-[#f5b942]/20 bg-[#0c111a]/85 p-1">
+        <span class="rounded-lg px-3.5 py-2 text-sm font-semibold text-[#d6c7b2]">Convoy</span>
+        <span class="rounded-lg bg-gradient-to-r from-[#f5b942] to-[#eab308] px-3.5 py-2 text-sm font-semibold text-[#101018]">Live Map</span>
+        <span class="rounded-lg px-3.5 py-2 text-sm font-semibold text-[#d6c7b2]">Guests &amp; Fleet</span>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <button class="rounded-xl bg-gradient-to-r from-[#f7c552] to-[#eab308] px-4 py-2.5 text-sm font-bold text-[#101018]">Auto-Assign</button>
+        <button class="rounded-xl border border-[#f5b942]/45 bg-[#121822]/85 px-4 py-2.5 text-sm font-semibold text-[#f5b942]">AI Paste</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-6 py-7">
+    <section class="rounded-2xl border border-amber-400/20 border-t-amber-300/35 bg-[#151c24]/78 p-6 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.45)] space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#fdf6e9]">Live Convoy Route Map</h2>
+          <p class="text-xs text-[#d6c7b2]">Click any stop node to inspect dispatched vehicles and active drop routes for Winter Wedding.</p>
+        </div>
+        <button class="rounded-xl bg-gradient-to-r from-sky-500 to-blue-500 px-4 py-2.5 text-xs font-bold text-white shadow-[0_4px_16px_rgba(56,189,248,0.3)]">Use My Location (GPS Pin)</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-[1.65fr_1fr] gap-5">
+        <!-- SVG Dark City Map -->
+        <div class="rounded-2xl border border-white/10 bg-[#0d141d] p-3">
+          <svg viewBox="0 0 900 540" class="w-full h-auto rounded-xl bg-[#090f17]">
+            <defs>
+              <pattern id="grid" width="45" height="45" patternUnits="userSpaceOnUse">
+                <path d="M 45 0 L 0 0 0 45" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect width="900" height="540" fill="url(#grid)" />
+
+            <!-- Animated Route Paths -->
+            <path d="M 450 270 Q 560 150 675 138" fill="none" stroke="#f5b942" stroke-width="3.5" stroke-dasharray="9 6" />
+            <path d="M 450 270 Q 320 175 215 152" fill="none" stroke="#2dd4bf" stroke-width="3.5" stroke-dasharray="9 6" />
+            <path d="M 450 270 Q 335 350 228 406" fill="none" stroke="#fb923c" stroke-width="3.5" stroke-dasharray="9 6" />
+            <path d="M 450 270 Q 585 335 710 392" fill="none" stroke="#818cf8" stroke-width="3.5" stroke-dasharray="9 6" />
+
+            <!-- Venue GPS Pin -->
+            <circle cx="450" cy="270" r="24" fill="rgba(56,189,248,0.18)" />
+            <circle cx="450" cy="270" r="10" fill="#38bdf8" stroke="#fdf6e9" stroke-width="2.5" />
+            <text x="450" y="308" text-anchor="middle" fill="#bae6fd" font-size="13" font-weight="700">Royal Venue (Pickup)</text>
+
+            <!-- Golden Stop Pins -->
+            <g>
+              <circle cx="675" cy="138" r="18" fill="rgba(245,185,66,0.2)" />
+              <circle cx="675" cy="138" r="8" fill="#f5b942" />
+              <text x="675" y="114" text-anchor="middle" fill="#fdf6e9" font-size="13" font-weight="700">Hotel Taj (4.2 km)</text>
+            </g>
+            <g>
+              <circle cx="215" cy="152" r="18" fill="rgba(245,185,66,0.2)" />
+              <circle cx="215" cy="152" r="8" fill="#f5b942" />
+              <text x="215" y="128" text-anchor="middle" fill="#fdf6e9" font-size="13" font-weight="700">Grand Palace (5.1 km)</text>
+            </g>
+            <g>
+              <circle cx="228" cy="406" r="18" fill="rgba(245,185,66,0.2)" />
+              <circle cx="228" cy="406" r="8" fill="#f5b942" />
+              <text x="228" y="442" text-anchor="middle" fill="#fdf6e9" font-size="13" font-weight="700">Railway Station (6.4 km)</text>
+            </g>
+            <g>
+              <circle cx="710" cy="392" r="18" fill="rgba(245,185,66,0.2)" />
+              <circle cx="710" cy="392" r="8" fill="#f5b942" />
+              <text x="710" y="428" text-anchor="middle" fill="#fdf6e9" font-size="13" font-weight="700">Airport (14.8 km)</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Sidebar -->
+        <aside class="rounded-2xl border border-white/10 bg-[#0d141d]/90 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-[#fdf6e9]">Stops &amp; Dispatched Cars</h3>
+            <span class="font-mono text-xs text-[#f5b942]">4 Stops</span>
+          </div>
+
+          <div class="rounded-xl border border-amber-400/35 bg-[#151c24]/90 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-[#fdf6e9]">Hotel Taj</span>
+              <span class="font-mono text-[11px] text-[#d6c7b2]">4.2 km · 11 min</span>
+            </div>
+            <div class="flex items-center justify-between text-xs text-[#d6c7b2]">
+              <span>Car 1 (Innova Crysta) · 4 guests</span>
+              <span class="rounded bg-emerald-500/20 px-2 py-0.5 text-emerald-300 font-semibold">Ready</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-white/10 bg-[#151c24]/75 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-[#fdf6e9]">Grand Palace</span>
+              <span class="font-mono text-[11px] text-[#d6c7b2]">5.1 km · 14 min</span>
+            </div>
+            <div class="flex items-center justify-between text-xs text-[#d6c7b2]">
+              <span>Car 2 (Innova Hycross) · 4 guests</span>
+              <span class="rounded bg-emerald-500/20 px-2 py-0.5 text-emerald-300 font-semibold">Ready</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-white/10 bg-[#151c24]/75 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-[#fdf6e9]">Railway Station</span>
+              <span class="font-mono text-[11px] text-[#d6c7b2]">6.4 km · 17 min</span>
+            </div>
+            <div class="flex items-center justify-between text-xs text-[#d6c7b2]">
+              <span>Car 3 (Maruti Ertiga) · 4 guests</span>
+              <span class="rounded bg-amber-500/20 px-2 py-0.5 text-amber-200 font-semibold">Boarding</span>
+            </div>
+          </div>
+
+          <button class="w-full rounded-xl bg-gradient-to-r from-[#f7c552] to-[#eab308] py-2.5 text-xs font-bold text-[#101018]">Inspect Cars in Convoy</button>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
