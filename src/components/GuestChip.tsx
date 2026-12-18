@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   Armchair,
   Briefcase,
+  Check,
+  GripVertical,
   Pencil,
   Sparkles,
 } from 'lucide-react';
@@ -9,19 +12,33 @@ import { Guest } from '../types/convoy';
 
 interface GuestChipProps {
   guest: Guest;
+  carId: string;
   isMoved: boolean;
+  isBoarded: boolean;
+  isCarLocked: boolean;
   guestById: Map<string, Guest>;
   highlightedStop: string | null;
   onEdit: (guest: Guest) => void;
+  onToggleBoarded: (guestId: string) => void;
+  onDragStartGuest: (guestId: string, sourceCarId: string) => void;
+  onDragEndGuest: () => void;
 }
 
 export function GuestChip({
   guest,
+  carId,
   isMoved,
+  isBoarded,
+  isCarLocked,
   guestById,
   highlightedStop,
   onEdit,
+  onToggleBoarded,
+  onDragStartGuest,
+  onDragEndGuest,
 }: GuestChipProps) {
+  const [isDragging, setIsDragging] = useState(false);
+
   const isStopDimmed =
     highlightedStop !== null && guest.dropStop !== highlightedStop;
 
@@ -31,14 +48,75 @@ export function GuestChip({
 
   return (
     <div
-      className={`guest-settle group flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 transition-all duration-200 ${
-        isMoved
+      draggable={!isCarLocked}
+      onDragStart={(e) => {
+        if (isCarLocked) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', guest.id);
+        setIsDragging(true);
+        onDragStartGuest(guest.id, carId);
+      }}
+      onDragEnd={() => {
+        setIsDragging(false);
+        onDragEndGuest();
+      }}
+      title={
+        isCarLocked
+          ? `${guest.name} (car departed)`
+          : `Drag ${guest.name} to another car to reassign`
+      }
+      className={`guest-settle group flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 transition-all duration-200 ${
+        isDragging
+          ? 'opacity-45 scale-[0.98] border-[#C86420] bg-[#FCEEE3]/60'
+          : isMoved
           ? 'border-[#C86420] bg-[#FCEEE3]/40 shadow-xs'
+          : isBoarded
+          ? 'border-[#EADFD5] bg-[#FAF4EE]/80'
           : 'border-[#EADFD5] bg-[#FFFFFF] hover:border-[#C86420]/40'
-      } ${isStopDimmed ? 'opacity-35' : 'opacity-100'}`}
+      } ${!isCarLocked ? 'cursor-grab active:cursor-grabbing' : ''} ${
+        isStopDimmed ? 'opacity-35' : ''
+      }`}
     >
-      <div className="min-w-0 flex-1 flex items-center gap-2.5">
-        <span className="truncate text-sm font-semibold text-[#2A1F1A]">
+      <div className="min-w-0 flex-1 flex items-center gap-2">
+        {!isCarLocked && (
+          <span
+            aria-hidden="true"
+            className="inline-flex shrink-0 items-center text-[#786A5F]/50 group-hover:text-[#C86420] transition-colors"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleBoarded(guest.id);
+          }}
+          aria-pressed={isBoarded}
+          aria-label={
+            isBoarded
+              ? `Uncheck ${guest.name} from boarding list`
+              : `Mark ${guest.name} as boarded`
+          }
+          title={isBoarded ? 'Boarded (click to uncheck)' : 'Mark boarded'}
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420] ${
+            isBoarded
+              ? 'border-[#C86420] bg-[#C86420] text-[#FFFFFF]'
+              : 'border-[#EADFD5] bg-[#FFFFFF] text-transparent hover:border-[#C86420]'
+          }`}
+        >
+          <Check className="h-3 w-3" />
+        </button>
+
+        <span
+          className={`truncate text-sm font-semibold ${
+            isBoarded ? 'text-[#786A5F] line-through decoration-[#C86420]/50' : 'text-[#2A1F1A]'
+          }`}
+        >
           {guest.name}
         </span>
 
@@ -107,7 +185,10 @@ export function GuestChip({
 
         <button
           type="button"
-          onClick={() => onEdit(guest)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(guest);
+          }}
           aria-label={`Edit ${guest.name}`}
           title={`Edit ${guest.name}`}
           className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#EADFD5] bg-[#FFFFFF] text-[#2A1F1A] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C86420] hover:bg-[#FCEEE3] hover:text-[#C86420] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420]"

@@ -222,9 +222,14 @@ export function GuestsFleetView({
                       <span className="truncate font-semibold text-sm text-[#2A1F1A]">
                         {car.name}
                       </span>
+                      <span className="rounded-full border border-[#EADFD5] bg-[#FAF4EE] px-2 py-0.5 font-mono text-[10px] font-bold text-[#9A4712]">
+                        PIN: {car.boardingPin}
+                      </span>
                     </div>
                     <p className="mt-0.5 text-xs text-[#786A5F] truncate">
-                      {car.driver} · {car.gate}
+                      {car.driver}
+                      {car.driverPhone ? ` (${car.driverPhone})` : ''} · {car.gate}
+                      {car.gateLandmark ? ` • ${car.gateLandmark}` : ''}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#786A5F] tabular-nums">
                       <span>
@@ -249,7 +254,9 @@ export function GuestsFleetView({
                       type="button"
                       onClick={() => onCycleCarStatus(car.id)}
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-xs transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
-                        car.status === 'Departed'
+                        car.status === 'Reached Safely'
+                          ? 'bg-[#15803D] text-[#FFFFFF]'
+                          : car.status === 'Departed'
                           ? 'bg-[#2A1F1A] text-[#FFFFFF]'
                           : car.status === 'Boarding'
                           ? 'bg-[#F5E6D3] text-[#8A5A2B]'
@@ -259,7 +266,8 @@ export function GuestsFleetView({
                       {car.status === 'Departed' && (
                         <Navigation className="h-2.5 w-2.5 text-[#FCEEE3]" />
                       )}
-                      {car.status === 'Ready' && (
+                      {(car.status === 'Ready' ||
+                        car.status === 'Reached Safely') && (
                         <CheckCircle2 className="h-2.5 w-2.5 text-[#FFFFFF]" />
                       )}
                       {car.status}

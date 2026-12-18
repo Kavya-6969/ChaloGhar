@@ -6,6 +6,8 @@ import {
   ImagePlus,
   MapPin,
   Navigation,
+  Phone,
+  ShieldCheck,
   Trash2,
   Upload,
   Users,
@@ -36,7 +38,9 @@ export function CarModal({
 }: CarModalProps) {
   const [name, setName] = useState('');
   const [driver, setDriver] = useState('');
+  const [driverPhone, setDriverPhone] = useState('');
   const [gate, setGate] = useState('');
+  const [gateLandmark, setGateLandmark] = useState('');
   const [seatCapacity, setSeatCapacity] = useState(5);
   const [trunkCapacity, setTrunkCapacity] = useState(3);
   const [status, setStatus] = useState<CarStatus>('Ready');
@@ -52,7 +56,9 @@ export function CarModal({
     if (mode === 'edit' && car) {
       setName(car.name);
       setDriver(car.driver);
+      setDriverPhone(car.driverPhone || '');
       setGate(car.gate);
+      setGateLandmark(car.gateLandmark || '');
       setSeatCapacity(car.seatCapacity);
       setTrunkCapacity(car.trunkCapacity);
       setStatus(car.status);
@@ -60,7 +66,9 @@ export function CarModal({
     } else {
       setName('');
       setDriver('');
+      setDriverPhone('');
       setGate('Gate 1');
+      setGateLandmark('');
       setSeatCapacity(6);
       setTrunkCapacity(4);
       setStatus('Ready');
@@ -105,7 +113,9 @@ export function CarModal({
     e.preventDefault();
     const trimmedName = name.trim();
     const trimmedDriver = driver.trim();
+    const trimmedDriverPhone = driverPhone.trim();
     const trimmedGate = gate.trim();
+    const trimmedGateLandmark = gateLandmark.trim();
     const trimmedPhoto = photoUrl.trim();
 
     if (!trimmedName) {
@@ -127,7 +137,12 @@ export function CarModal({
             ...car,
             name: trimmedName,
             driver: trimmedDriver,
+            driverPhone: trimmedDriverPhone || undefined,
             gate: trimmedGate,
+            gateLandmark: trimmedGateLandmark || undefined,
+            boardingPin:
+              car.boardingPin ||
+              String(Math.floor(1000 + Math.random() * 9000)),
             seatCapacity: Math.max(1, Math.min(20, Number(seatCapacity) || 1)),
             trunkCapacity: Math.max(0, Math.min(20, Number(trunkCapacity) || 0)),
             status,
@@ -138,7 +153,10 @@ export function CarModal({
             label: `Car ${nextCarNumber}`,
             name: trimmedName,
             driver: trimmedDriver,
+            driverPhone: trimmedDriverPhone || undefined,
             gate: trimmedGate,
+            gateLandmark: trimmedGateLandmark || undefined,
+            boardingPin: String(Math.floor(1000 + Math.random() * 9000)),
             seatCapacity: Math.max(1, Math.min(20, Number(seatCapacity) || 1)),
             trunkCapacity: Math.max(0, Math.min(20, Number(trunkCapacity) || 0)),
             status: status === 'Boarding' ? 'Boarding' : 'Ready',
@@ -296,7 +314,7 @@ export function CarModal({
             </div>
           </div>
 
-          {/* Driver Name & Pickup Gate */}
+          {/* Driver Name & Driver Phone */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
@@ -317,6 +335,29 @@ export function CarModal({
 
             <div>
               <label
+                htmlFor="car-driver-phone-input"
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#2A1F1A] mb-1.5"
+              >
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FCEEE3] text-[#C86420]">
+                  <Phone className="h-3 w-3" />
+                </span>
+                Driver Phone (Optional)
+              </label>
+              <input
+                id="car-driver-phone-input"
+                type="tel"
+                value={driverPhone}
+                onChange={(e) => setDriverPhone(e.target.value)}
+                placeholder="e.g., 9876543210"
+                className="w-full rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] px-3.5 py-2 font-mono text-sm text-[#2A1F1A] placeholder:text-[#786A5F] focus:border-[#C86420] focus:bg-[#FFFFFF] focus:outline-none focus:ring-1 focus:ring-[#C86420]"
+              />
+            </div>
+          </div>
+
+          {/* Pickup Gate & Landmark Guidance */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
                 htmlFor="car-gate-input"
                 className="flex items-center gap-1.5 text-xs font-semibold text-[#2A1F1A] mb-1.5"
               >
@@ -330,7 +371,24 @@ export function CarModal({
                 type="text"
                 value={gate}
                 onChange={(e) => setGate(e.target.value)}
-                placeholder="e.g., Gate 4 or Main Lawn Exit"
+                placeholder="e.g., Gate 1"
+                className="w-full rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] px-3.5 py-2 text-sm text-[#2A1F1A] placeholder:text-[#786A5F] focus:border-[#C86420] focus:bg-[#FFFFFF] focus:outline-none focus:ring-1 focus:ring-[#C86420]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="car-landmark-input"
+                className="block text-xs font-semibold text-[#2A1F1A] mb-1.5"
+              >
+                Gate Landmark (Optional)
+              </label>
+              <input
+                id="car-landmark-input"
+                type="text"
+                value={gateLandmark}
+                onChange={(e) => setGateLandmark(e.target.value)}
+                placeholder="e.g., Near Main Mandap Arch"
                 className="w-full rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] px-3.5 py-2 text-sm text-[#2A1F1A] placeholder:text-[#786A5F] focus:border-[#C86420] focus:bg-[#FFFFFF] focus:outline-none focus:ring-1 focus:ring-[#C86420]"
               />
             </div>
@@ -435,8 +493,20 @@ export function CarModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStatus('Disabled')}
+                    onClick={() => setStatus('Reached Safely')}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      status === 'Reached Safely'
+                        ? 'bg-[#15803D] text-[#FFFFFF] shadow-xs'
+                        : 'text-[#786A5F] hover:bg-[#DCFCE7]/60 hover:text-[#15803D]'
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Reached Safely
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatus('Disabled')}
+                    className={`col-span-2 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       status === 'Disabled'
                         ? 'bg-[#FBEAE8] text-[#B84A39] shadow-xs'
                         : 'text-[#786A5F] hover:bg-[#FBEAE8]/60 hover:text-[#B84A39]'

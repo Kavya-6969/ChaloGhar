@@ -483,7 +483,10 @@ export function solveConvoyFull(
   const departedGuestIds = new Set<string>();
 
   for (const car of cars) {
-    if (car.status === 'Departed' && previousAssignments) {
+    if (
+      (car.status === 'Departed' || car.status === 'Reached Safely') &&
+      previousAssignments
+    ) {
       const lockedGuests = (previousAssignments[car.id] || [])
         .map((id) => guestById.get(id))
         .filter((g): g is Guest => Boolean(g));
@@ -592,7 +595,7 @@ export function reshuffleAffectedCars(
   const lockedCarIds = new Set<string>();
 
   for (const car of cars) {
-    if (car.status === 'Departed') {
+    if (car.status === 'Departed' || car.status === 'Reached Safely') {
       const departedGuests = (previousAssignments[car.id] || [])
         .map((id) => guestById.get(id))
         .filter((g): g is Guest => Boolean(g));
@@ -719,22 +722,45 @@ export function reshuffleAffectedCars(
   };
 }
 
+export function buildWhatsAppSendUrl(
+  text: string,
+  driverPhone?: string
+): string {
+  const digits = (driverPhone || '').replace(/\D/g, '');
+  const encoded = encodeURIComponent(text);
+  if (!digits) {
+    return `https://wa.me/?text=${encoded}`;
+  }
+  const stripped = digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+  const normalizedPhone =
+    stripped.length === 10 ? `91${stripped}` : stripped;
+  return `https://wa.me/${normalizedPhone}?text=${encoded}`;
+}
+
 export function formatWhatsAppSlip(
   car: Car,
   assignedGuests: Guest[],
   validation: CarValidation,
-  eventName: string = 'Winter Wedding'
+  eventName: string = 'Winter Wedding',
+  mapsUrl?: string | null
 ): string {
   const cleanEvent = eventName.trim() || 'Family Gathering';
   const stopsText =
     validation.distinctStops.length > 0
       ? validation.distinctStops.join(' -> ')
       : 'No Stops';
+  const gateText = car.gateLandmark?.trim()
+    ? `${car.gate} (${car.gateLandmark.trim()})`
+    : car.gate;
+  const driverText = car.driverPhone?.trim()
+    ? `${car.driver} (${car.driverPhone.trim()})`
+    : car.driver;
 
   const header = [
     `*CHALOGHAR — ${cleanEvent.toUpperCase()} CONVOY SLIP*`,
-    `*${car.label}: ${car.name}*`,
-    `Driver: ${car.driver} | Pickup: ${car.gate} | Car Status: ${car.status}`,
+    `*${car.label}: ${car.name}* | *PIN: ${car.boardingPin}*`,
+    `Driver: ${driverText}`,
+    `Pickup: ${gateText} | Status: ${car.status}`,
     `Route Stops: ${stopsText}`,
     `Seats: ${validation.seatsUsed}/${car.seatCapacity} | Luggage: ${validation.luggageUsed}/${car.trunkCapacity}`,
   ];
@@ -757,7 +783,9 @@ export function formatWhatsAppSlip(
     ? `Status: ${car.status} · Valid (0 Conflicts)`
     : `Status: ${car.status} · Attention Needed (${validation.conflicts.map((c) => c.message).join('; ')})`;
 
-  return [...header, '', '*Passengers:*', ...passengerLines, '', statusLine].join(
+  const footer = mapsUrl ? [statusLine, `Route Map: ${mapsUrl}`] : [statusLine];
+
+  return [...header, '', '*Passengers:*', ...passengerLines, '', ...footer].join(
     '\n'
   );
 }

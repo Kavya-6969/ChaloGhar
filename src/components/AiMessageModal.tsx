@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  Eye,
-  EyeOff,
-  KeyRound,
   Loader2,
-  MessageSquareText,
+  MessageSquare,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -12,12 +9,10 @@ import {
 const SAMPLE_MESSAGE =
   'Adding Chacha Harish + 2 bags going to Hotel Taj, needs front seat, keep away from Uncle Ramesh';
 
-const STORAGE_KEY = 'chaloghar_gemini_api_key';
-
 interface AiMessageModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onParseAndAdd: (message: string, apiKey: string) => Promise<void>;
+  onParseAndAdd: (message: string) => Promise<void>;
 }
 
 export function AiMessageModal({
@@ -26,14 +21,6 @@ export function AiMessageModal({
   onParseAndAdd,
 }: AiMessageModalProps) {
   const [message, setMessage] = useState('');
-  const [apiKey, setApiKey] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
-  const [showKey, setShowKey] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,19 +39,6 @@ export function AiMessageModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isParsing, onClose]);
 
-  const handleApiKeyChange = (val: string) => {
-    setApiKey(val);
-    try {
-      if (val.trim()) {
-        window.localStorage.setItem(STORAGE_KEY, val.trim());
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-  };
-
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -78,7 +52,7 @@ export function AiMessageModal({
     setError(null);
     setIsParsing(true);
     try {
-      await onParseAndAdd(trimmed, apiKey.trim());
+      await onParseAndAdd(trimmed);
       setMessage('');
     } catch (err) {
       setError(
@@ -90,8 +64,6 @@ export function AiMessageModal({
       setIsParsing(false);
     }
   };
-
-  const hasApiKey = apiKey.trim().length > 0;
 
   return (
     <div
@@ -107,7 +79,7 @@ export function AiMessageModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#EADFD5] px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FCEEE3] text-[#C86420]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center text-neutral-900">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
@@ -148,9 +120,7 @@ export function AiMessageModal({
                 htmlFor="whatsapp-message-input"
                 className="flex items-center gap-1.5 text-xs font-semibold text-[#2A1F1A]"
               >
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FCEEE3] text-[#C86420]">
-                  <MessageSquareText className="h-3 w-3" />
-                </span>
+                <MessageSquare className="h-3.5 w-3.5 text-neutral-900" />
                 Family / Group WhatsApp Message
               </label>
               <button
@@ -172,57 +142,6 @@ export function AiMessageModal({
             />
             <p className="mt-1 text-[11px] text-[#786A5F]">
               Tip: Paste one guest or multiple lines (supports bag counts, drop stops, front-seat/elder keywords, and avoid/feud names).
-            </p>
-          </div>
-
-          {/* Optional Gemini API Key */}
-          <div className="rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] p-3">
-            <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="gemini-api-key-input"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#2A1F1A]"
-              >
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FCEEE3] text-[#C86420]">
-                  <KeyRound className="h-3 w-3" />
-                </span>
-                Gemini API Key (Optional)
-              </label>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  hasApiKey
-                    ? 'bg-[#FCEEE3] text-[#9A4712]'
-                    : 'border border-[#EADFD5] bg-[#FFFFFF] text-[#786A5F]'
-                }`}
-              >
-                {hasApiKey ? 'Gemini 2.5 Flash Active' : 'Smart Local Demo Mode'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <input
-                id="gemini-api-key-input"
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => handleApiKeyChange(e.target.value)}
-                placeholder="Leave blank for instant Demo Mode, or paste AIza... key"
-                autoComplete="off"
-                className="w-full rounded-xl border border-[#EADFD5] bg-[#FFFFFF] px-3 py-1.5 font-mono text-xs text-[#2A1F1A] placeholder:text-[#786A5F] focus:border-[#C86420] focus:outline-none focus:ring-1 focus:ring-[#C86420]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((prev) => !prev)}
-                aria-label={showKey ? 'Hide API key' : 'Show API key'}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#EADFD5] bg-[#FFFFFF] text-[#786A5F] hover:border-[#C86420] hover:bg-[#FCEEE3] hover:text-[#2A1F1A] cursor-pointer transition-colors"
-              >
-                {showKey ? (
-                  <EyeOff className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </div>
-            <p className="mt-1.5 text-[11px] text-[#786A5F]">
-              Stored only in your browser&apos;s localStorage. Never sent anywhere except Google Gemini when provided.
             </p>
           </div>
 

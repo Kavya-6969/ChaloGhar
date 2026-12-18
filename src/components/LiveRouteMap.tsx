@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   ArrowUpRight,
   CarFront,
@@ -13,6 +15,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  getStopCoordinates,
+  StopCoordinate,
+} from '../data/stopCoordinates';
 import { Car, CarValidation, Guest } from '../types/convoy';
 import { CAR_ACCENTS } from './CarCard';
 
@@ -21,6 +27,8 @@ export interface VenueLocation {
   lng: number;
   source: 'default' | 'gps';
   accuracy?: number;
+  areaName?: string;
+  flyNonce?: number;
 }
 
 interface LiveRouteMapProps {
@@ -41,50 +49,13 @@ interface LiveRouteMapProps {
   onCycleStatus: (carId: string) => void;
 }
 
-interface StopCoordinate {
-  stop: string;
-  x: number;
-  y: number;
-  km: number;
-  etaMin: number;
-}
-
-const PRESET_STOP_POSITIONS: Record<
-  string,
-  { x: number; y: number; km: number; etaMin: number }
-> = {
-  'Hotel Taj': { x: 675, y: 138, km: 4.2, etaMin: 11 },
-  'Grand Palace': { x: 215, y: 152, km: 5.1, etaMin: 14 },
-  'Railway Station': { x: 228, y: 406, km: 6.4, etaMin: 17 },
-  Airport: { x: 710, y: 392, km: 14.8, etaMin: 26 },
-};
-
-function getStopCoordinates(stops: string[]): StopCoordinate[] {
-  const customStops: string[] = [];
-  const results: StopCoordinate[] = [];
-
-  for (const stop of stops) {
-    if (PRESET_STOP_POSITIONS[stop]) {
-      results.push({ stop, ...PRESET_STOP_POSITIONS[stop] });
-    } else {
-      customStops.push(stop);
-    }
-  }
-
-  customStops.forEach((stop, idx) => {
-    const angle = ((idx * 67 + 25) * Math.PI) / 180;
-    const rx = 250 + (idx % 2) * 45;
-    const ry = 148 + (idx % 2) * 24;
-    results.push({
-      stop,
-      x: Math.round(450 + Math.cos(angle) * rx),
-      y: Math.round(270 + Math.sin(angle) * ry),
-      km: Number((3.8 + idx * 2.1).toFixed(1)),
-      etaMin: 10 + idx * 4,
-    });
-  });
-
-  return results;
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function LiveRouteMap({
@@ -100,86 +71,29 @@ export function LiveRouteMap({
   onViewStopInConvoy,
   onCycleStatus,
 }: LiveRouteMapProps) {
-  const [zoom, setZoom] = useState(1);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const stopMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const lastFlyNonceRef = useRef<number>(venueLocation.flyNonce ?? 0);
+  const pendingPopupStopRef = useRef<string | null>(null);
+
+  const onSelectStopRef = useRef(onSelectStop);
+  onSelectStopRef.current = onSelectStop;
+  const onViewStopInConvoyRef = useRef(onViewStopInConvoy);
+  onViewStopInConvoyRef.current = onViewStopInConvoy;
+
+  const [zoomLevel, setZoomLevel] = useState(12);
 
   const stopCoords = useMemo(
-    () => getStopCoordinates(availableStops),
-    [availableStops]
+    () =>
+      getStopCoordinates(
+        availableStops,
+        venueLocation.lat,
+        venueLocation.lng
+      ),
+    [availableStops, venueLocation.lat, venueLocation.lng]
   );
-
-  const coordByStop = useMemo(
-    () => new Map(stopCoords.map((s) => [s.stop, s])),
-    [stopCoords]
-  );
-
-  const venuePoint = useMemo(() => {
-    if (venueLocation.source === 'default') {
-      return { x: 450, y: 270 };
-    }
-    // Offset slightly within the central hub based on real GPS fractional coords so the blue pin shifts visibly
-    const dx = Math.round((((venueLocation.lng * 1000) % 1) - 0.5) * 44);
-    const dy = Math.round((((venueLocation.lat * 1000) % 1) - 0.5) * 32);
-    return { x: 450 + dx, y: 270 + dy };
-  }, [venueLocation]);
-
-  const routes = useMemo(() => {
-    const items: Array<{
-      id: string;
-      car: Car;
-      carIndex: number;
-      accentHex: string;
-      stop: string;
-      passengerCount: number;
-      d: string;
-      isDimmed: boolean;
-    }> = [];
-
-    const pairCounter = new Map<string, number>();
-
-    carEvaluations.forEach(({ car, assigned, validation }, carIndex) => {
-      if (car.status === 'Disabled' || validation.distinctStops.length === 0) {
-        return;
-      }
-      const accentHex = CAR_ACCENTS[carIndex % CAR_ACCENTS.length].hex;
-
-      validation.distinctStops.forEach((stop) => {
-        const dest = coordByStop.get(stop);
-        if (!dest) return;
-
-        const countSoFar = pairCounter.get(stop) || 0;
-        pairCounter.set(stop, countSoFar + 1);
-
-        const midX = (venuePoint.x + dest.x) / 2;
-        const midY = (venuePoint.y + dest.y) / 2;
-        const dx = dest.x - venuePoint.x;
-        const dy = dest.y - venuePoint.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
-        const offsetSign = countSoFar % 2 === 0 ? 1 : -1;
-        const offsetMag = 24 + Math.floor(countSoFar / 2) * 26;
-        const cx = Math.round(midX + nx * offsetSign * offsetMag);
-        const cy = Math.round(midY + ny * offsetSign * offsetMag);
-
-        const passengerCount = assigned.filter(
-          (g) => g.dropStop === stop
-        ).length;
-
-        items.push({
-          id: `${car.id}-${stop}`,
-          car,
-          carIndex,
-          accentHex,
-          stop,
-          passengerCount,
-          d: `M ${venuePoint.x} ${venuePoint.y} Q ${cx} ${cy} ${dest.x} ${dest.y}`,
-          isDimmed: highlightedStop !== null && highlightedStop !== stop,
-        });
-      });
-    });
-
-    return items;
-  }, [carEvaluations, coordByStop, venuePoint, highlightedStop]);
 
   const stopSummaries = useMemo(() => {
     return stopCoords.map((coord) => {
@@ -204,12 +118,338 @@ export function LiveRouteMap({
     });
   }, [stopCoords, carEvaluations]);
 
+  // Initialize Leaflet map instance once on mount
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      center: [venueLocation.lat, venueLocation.lng],
+      zoom: venueLocation.source === 'gps' ? 13 : 12,
+      zoomControl: true,
+      attributionControl: true,
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    const group = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerGroupRef.current = group;
+    setZoomLevel(map.getZoom());
+
+    const handleZoom = () => {
+      setZoomLevel(map.getZoom());
+    };
+    map.on('zoomend', handleZoom);
+
+    // Ensure proper tile sizing after tab mount
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 80);
+
+    return () => {
+      window.clearTimeout(resizeTimer);
+      map.off('zoomend', handleZoom);
+      map.remove();
+      mapRef.current = null;
+      layerGroupRef.current = null;
+      stopMarkersRef.current.clear();
+    };
+  }, []);
+
+  // Fly smoothly to user's live GPS coordinates whenever Use My Location updates flyNonce
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const nonce = venueLocation.flyNonce ?? 0;
+    if (nonce > 0 && nonce !== lastFlyNonceRef.current) {
+      lastFlyNonceRef.current = nonce;
+      map.flyTo([venueLocation.lat, venueLocation.lng], 13, {
+        duration: 1.1,
+      });
+    }
+  }, [venueLocation.lat, venueLocation.lng, venueLocation.flyNonce]);
+
+  // Render Venue Hub marker, dashed #C86420 routes, and interactive Drop Stop pins
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+    stopMarkersRef.current.clear();
+
+    // 1. Dashed Terracotta (#C86420) Route Lines from Venue Hub -> Each Drop Stop
+    stopSummaries.forEach((item) => {
+      const isDimmed =
+        highlightedStop !== null && highlightedStop !== item.stop;
+      const hasCars = item.carsForStop.length > 0;
+
+      // Soft warm halo underneath
+      L.polyline(
+        [
+          [venueLocation.lat, venueLocation.lng],
+          [item.lat, item.lng],
+        ],
+        {
+          color: '#C86420',
+          weight: isDimmed ? 3 : 7,
+          opacity: isDimmed ? 0.06 : hasCars ? 0.14 : 0.06,
+          lineCap: 'round',
+          interactive: false,
+        }
+      ).addTo(group);
+
+      // Crisp dashed terracotta line
+      const line = L.polyline(
+        [
+          [venueLocation.lat, venueLocation.lng],
+          [item.lat, item.lng],
+        ],
+        {
+          color: '#C86420',
+          weight: isDimmed ? 2 : hasCars ? 3.2 : 2,
+          opacity: isDimmed ? 0.25 : hasCars ? 0.92 : 0.45,
+          dashArray: '8 6',
+          lineCap: 'round',
+        }
+      ).addTo(group);
+
+      line.on('click', () => {
+        onSelectStopRef.current(
+          highlightedStop === item.stop ? null : item.stop
+        );
+      });
+    });
+
+    // 2. Pulsing Espresso / Terracotta Venue Pickup Hub Marker
+    const hubTitle =
+      venueLocation.source === 'gps'
+        ? 'Venue Pickup Hub (You)'
+        : 'Venue Pickup Hub';
+    const hubSubtitle = venueLocation.areaName
+      ? `${hubTitle} · ${venueLocation.areaName}`
+      : hubTitle;
+
+    const hubIcon = L.divIcon({
+      className: '',
+      iconSize: [210, 56],
+      iconAnchor: [105, 36],
+      popupAnchor: [0, -30],
+      html: `
+        <div style="display:flex;flex-direction:column;align-items:center;pointer-events:auto;">
+          <div style="background:#2A1F1A;color:#FFFFFF;border:1.5px solid #C86420;border-radius:9999px;padding:3px 10px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(42,31,26,0.22);margin-bottom:5px;">
+            ${escapeHtml(hubSubtitle)}
+          </div>
+          <div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
+            <span class="venue-marker-pulse" style="position:absolute;inset:-4px;border-radius:9999px;background:rgba(200,100,32,0.35);border:1.5px solid #C86420;"></span>
+            <span style="position:relative;width:16px;height:16px;border-radius:9999px;background:#2A1F1A;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(42,31,26,0.35);display:flex;align-items:center;justify-content:center;">
+              <span style="width:5px;height:5px;border-radius:9999px;background:#C86420;"></span>
+            </span>
+          </div>
+        </div>
+      `,
+    });
+
+    const hubMarker = L.marker([venueLocation.lat, venueLocation.lng], {
+      icon: hubIcon,
+      zIndexOffset: 500,
+    }).addTo(group);
+
+    hubMarker.bindPopup(
+      `
+      <div style="min-width:190px;">
+        <div style="font-size:13px;font-weight:700;color:#2A1F1A;">${escapeHtml(
+          hubTitle
+        )}</div>
+        ${
+          venueLocation.areaName
+            ? `<div style="font-size:11px;color:#C86420;font-weight:600;margin-top:2px;">${escapeHtml(
+                venueLocation.areaName
+              )}</div>`
+            : ''
+        }
+        <div style="font-size:11px;color:#786A5F;margin-top:4px;font-family:var(--font-mono);">
+          ${venueLocation.lat.toFixed(4)}, ${venueLocation.lng.toFixed(4)}
+        </div>
+      </div>
+      `,
+      { className: 'chaloghar-leaflet-popup' }
+    );
+
+    // 3. Interactive Drop Stop Pins with Clean Popups
+    stopSummaries.forEach((item) => {
+      const isSelected = highlightedStop === item.stop;
+      const isDimmed =
+        highlightedStop !== null && highlightedStop !== item.stop;
+
+      const pinBg = isSelected ? '#2A1F1A' : '#C86420';
+      const cardBg = isSelected ? '#C86420' : '#FFFFFF';
+      const cardBorder = isSelected ? '#C86420' : '#EADFD5';
+      const cardTitle = isSelected ? '#FFFFFF' : '#2A1F1A';
+      const cardMeta = isSelected ? '#FCEEE3' : '#786A5F';
+
+      const stopIcon = L.divIcon({
+        className: '',
+        iconSize: [164, 62],
+        iconAnchor: [82, 12],
+        popupAnchor: [0, -10],
+        html: `
+          <div style="display:flex;flex-direction:column;align-items:center;opacity:${
+            isDimmed ? 0.45 : 1
+          };transition:opacity 180ms ease;cursor:pointer;">
+            <div style="width:22px;height:22px;border-radius:9999px;background:${pinBg};border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(42,31,26,0.28);display:flex;align-items:center;justify-content:center;">
+              <span style="width:6px;height:6px;border-radius:9999px;background:#FFFFFF;"></span>
+            </div>
+            <div style="margin-top:4px;background:${cardBg};border:1px solid ${cardBorder};border-radius:9999px;padding:3px 10px;text-align:center;box-shadow:0 3px 10px rgba(42,31,26,0.1);white-space:nowrap;">
+              <div style="font-size:11px;font-weight:700;color:${cardTitle};line-height:1.2;">${escapeHtml(
+                item.stop
+              )}</div>
+              <div style="font-size:9.5px;color:${cardMeta};line-height:1.2;">${
+                item.carsForStop.length
+              } ${item.carsForStop.length === 1 ? 'car' : 'cars'} · ${
+                item.km
+              } km · ~${item.etaMin}m</div>
+            </div>
+          </div>
+        `,
+      });
+
+      const marker = L.marker([item.lat, item.lng], {
+        icon: stopIcon,
+        zIndexOffset: isSelected ? 400 : 200,
+      }).addTo(group);
+
+      const carsHtml =
+        item.carsForStop.length === 0
+          ? `<div style="font-size:11px;color:#786A5F;padding:6px 0;">No active cars heading here yet.</div>`
+          : item.carsForStop
+              .map(({ car, assigned }) => {
+                const count = assigned.filter(
+                  (g) => g.dropStop === item.stop
+                ).length;
+                const gateLabel = car.gateLandmark?.trim()
+                  ? `${car.gate} · ${car.gateLandmark.trim()}`
+                  : car.gate;
+                const badgeStyle =
+                  car.status === 'Reached Safely'
+                    ? 'background:#DCFCE7;color:#166534;'
+                    : 'background:#FCEEE3;color:#9A4712;';
+                return `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:10px;background:#FAF4EE;border:1px solid #EADFD5;font-size:11px;">
+                    <div style="min-width:0;">
+                      <div style="font-weight:700;color:#2A1F1A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(
+                        car.label
+                      )} · ${escapeHtml(car.name)} · PIN ${escapeHtml(
+                  car.boardingPin
+                )}</div>
+                      <div style="font-size:10px;color:#786A5F;">${escapeHtml(
+                        car.driver
+                      )} · ${escapeHtml(gateLabel)} · ${count} ${
+                  count === 1 ? 'guest' : 'guests'
+                }</div>
+                    </div>
+                    <span style="flex-shrink:0;border-radius:9999px;padding:2px 7px;font-size:10px;font-weight:600;${badgeStyle}">${escapeHtml(
+                      car.status
+                    )}</span>
+                  </div>
+                `;
+              })
+              .join('');
+
+      const popupHtml = `
+        <div style="min-width:225px;max-width:265px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:13.5px;font-weight:700;color:#2A1F1A;">${escapeHtml(
+              item.stop
+            )}</span>
+            <span style="font-size:10.5px;font-weight:600;color:#C86420;background:#FCEEE3;padding:2px 8px;border-radius:9999px;white-space:nowrap;">${
+              item.km
+            } km · ~${item.etaMin} min</span>
+          </div>
+          <div style="font-size:11px;color:#786A5F;margin-top:3px;margin-bottom:8px;">
+            From ${escapeHtml(hubTitle)} · ${item.guestCount} ${
+        item.guestCount === 1 ? 'guest' : 'guests'
+      }
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${carsHtml}
+          </div>
+          <button
+            type="button"
+            data-inspect-stop="${escapeHtml(item.stop)}"
+            style="margin-top:9px;width:100%;border:none;border-radius:9999px;background:#C86420;color:#FFFFFF;font-size:11px;font-weight:700;padding:6px 10px;cursor:pointer;"
+          >
+            Highlight &amp; Inspect in Convoy →
+          </button>
+        </div>
+      `;
+
+      marker.bindPopup(popupHtml, { className: 'chaloghar-leaflet-popup' });
+
+      marker.on('click', () => {
+        pendingPopupStopRef.current = item.stop;
+        onSelectStopRef.current(item.stop);
+      });
+
+      marker.on('popupopen', () => {
+        const popupEl = marker.getPopup()?.getElement();
+        const btn = popupEl?.querySelector<HTMLButtonElement>(
+          '[data-inspect-stop]'
+        );
+        if (btn) {
+          btn.onclick = () => {
+            onViewStopInConvoyRef.current(item.stop);
+          };
+        }
+      });
+
+      stopMarkersRef.current.set(item.stop, marker);
+
+      if (pendingPopupStopRef.current === item.stop) {
+        pendingPopupStopRef.current = null;
+        marker.openPopup();
+      }
+    });
+  }, [stopSummaries, venueLocation, highlightedStop]);
+
+  // Open popup when a stop is selected from the sidebar
+  const handleSelectStopAndFocus = (stop: string | null) => {
+    pendingPopupStopRef.current = stop;
+    onSelectStop(stop);
+    if (!stop || !mapRef.current) return;
+    const marker = stopMarkersRef.current.get(stop);
+    if (marker) {
+      mapRef.current.panTo(marker.getLatLng(), { animate: true });
+      if (highlightedStop === stop) {
+        pendingPopupStopRef.current = null;
+        marker.openPopup();
+      }
+    }
+  };
+
+  const handleZoomOut = () => {
+    mapRef.current?.zoomOut();
+  };
+
+  const handleZoomIn = () => {
+    mapRef.current?.zoomIn();
+  };
+
+  const handleResetView = () => {
+    mapRef.current?.flyTo([venueLocation.lat, venueLocation.lng], 13, {
+      duration: 0.75,
+    });
+  };
+
   return (
     <section
       aria-label="Live Convoy Route Map"
       className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch"
     >
-      {/* Interactive Clean Vector Map Panel */}
+      {/* Interactive OpenStreetMap Leaflet Panel */}
       <div className="lg:col-span-8 flex flex-col overflow-hidden rounded-3xl border border-[#EADFD5] bg-[#FFFFFF] shadow-sm">
         {/* Map Top Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EADFD5] px-5 py-4 bg-[#F4EBE1]">
@@ -222,8 +462,9 @@ export function LiveRouteMap({
                 Live Convoy Route Map
               </h2>
               <p className="text-xs text-[#786A5F] truncate">
-                {eventName} pickup hub · Click any stop pin to inspect assigned
-                cars
+                {eventName} pickup hub
+                {venueLocation.areaName ? ` (${venueLocation.areaName})` : ''} ·
+                Click any stop pin for distance, ETA &amp; cars
               </p>
             </div>
           </div>
@@ -246,7 +487,7 @@ export function LiveRouteMap({
             <div className="inline-flex items-center rounded-full border border-[#EADFD5] bg-[#FFFFFF] p-0.5">
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(0.85, Number((z - 0.15).toFixed(2))))}
+                onClick={handleZoomOut}
                 aria-label="Zoom out map"
                 title="Zoom out"
                 className="rounded-full p-1.5 text-[#786A5F] hover:bg-[#FCEEE3] hover:text-[#2A1F1A] cursor-pointer"
@@ -255,16 +496,16 @@ export function LiveRouteMap({
               </button>
               <button
                 type="button"
-                onClick={() => setZoom(1)}
-                aria-label="Reset zoom"
-                title="Reset map zoom"
+                onClick={handleResetView}
+                aria-label="Center on Venue Pickup Hub"
+                title="Center on Venue Pickup Hub"
                 className="px-2 font-mono text-[11px] font-semibold text-[#2A1F1A] cursor-pointer"
               >
-                {Math.round(zoom * 100)}%
+                z{zoomLevel}
               </button>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(1.45, Number((z + 0.15).toFixed(2))))}
+                onClick={handleZoomIn}
                 aria-label="Zoom in map"
                 title="Zoom in"
                 className="rounded-full p-1.5 text-[#786A5F] hover:bg-[#FCEEE3] hover:text-[#2A1F1A] cursor-pointer"
@@ -285,236 +526,22 @@ export function LiveRouteMap({
           </div>
         )}
 
-        {/* SVG Clean Warm Cream Interactive Map Canvas */}
-        <div className="relative flex-1 min-h-[430px] sm:min-h-[500px] overflow-hidden bg-[#FFFFFF]">
-          <svg
-            viewBox="0 0 900 540"
-            className="h-full w-full select-none"
-            role="img"
-            aria-label="Interactive convoy route map showing venue and drop stops"
-          >
-            <defs>
-              <radialGradient id="mapBgGlow" cx="50%" cy="50%" r="60%">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-                <stop offset="70%" stopColor="#faf4ee" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#f4ebe1" stopOpacity="0.9" />
-              </radialGradient>
-            </defs>
-
-            <rect width="900" height="540" fill="url(#mapBgGlow)" />
-
-            <g
-              style={{
-                transform: `scale(${zoom})`,
-                transformOrigin: '450px 270px',
-                transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-              }}
-            >
-              {/* Subtle Urban Grid */}
-              {Array.from({ length: 18 }).map((_, i) => (
-                <line
-                  key={`vx-${i}`}
-                  x1={i * 52}
-                  y1={0}
-                  x2={i * 52}
-                  y2={540}
-                  stroke="rgba(42,31,26,0.04)"
-                  strokeWidth="1"
-                />
-              ))}
-              {Array.from({ length: 11 }).map((_, i) => (
-                <line
-                  key={`hy-${i}`}
-                  x1={0}
-                  y1={i * 52}
-                  x2={900}
-                  y2={i * 52}
-                  stroke="rgba(42,31,26,0.04)"
-                  strokeWidth="1"
-                />
-              ))}
-
-              {/* Decorative City River & Arterial Ring Roads */}
-              <path
-                d="M -20 465 Q 240 420 450 475 T 930 430"
-                fill="none"
-                stroke="rgba(200,100,32,0.07)"
-                strokeWidth="22"
-                strokeLinecap="round"
-              />
-              <ellipse
-                cx="450"
-                cy="270"
-                rx="175"
-                ry="112"
-                fill="none"
-                stroke="rgba(42,31,26,0.1)"
-                strokeWidth="1.5"
-                strokeDasharray="6 6"
-              />
-              <ellipse
-                cx="450"
-                cy="270"
-                rx="320"
-                ry="205"
-                fill="none"
-                stroke="rgba(42,31,26,0.08)"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M 40 80 L 860 455 M 90 455 L 820 95"
-                fill="none"
-                stroke="rgba(42,31,26,0.06)"
-                strokeWidth="2"
-              />
-
-              {/* Animated Route Lines from Venue -> Assigned Stops */}
-              {routes.map((route) => (
-                <g key={route.id} opacity={route.isDimmed ? 0.16 : 0.9}>
-                  <path
-                    d={route.d}
-                    fill="none"
-                    stroke={route.accentHex}
-                    strokeWidth={route.isDimmed ? 2 : 5}
-                    strokeOpacity={0.14}
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d={route.d}
-                    fill="none"
-                    stroke={route.accentHex}
-                    strokeWidth={route.isDimmed ? 1.5 : 2.5}
-                    strokeDasharray="8 6"
-                    strokeLinecap="round"
-                    className="route-flow"
-                  />
-                </g>
-              ))}
-
-              {/* Drop Stop Pins */}
-              {stopSummaries.map((item) => {
-                const isSelected = highlightedStop === item.stop;
-                const isDimmed =
-                  highlightedStop !== null && highlightedStop !== item.stop;
-
-                return (
-                  <g
-                    key={item.stop}
-                    transform={`translate(${item.x}, ${item.y})`}
-                    onClick={() =>
-                      onSelectStop(isSelected ? null : item.stop)
-                    }
-                    className="cursor-pointer"
-                    opacity={isDimmed ? 0.45 : 1}
-                  >
-                    <circle
-                      r={isSelected ? 24 : 18}
-                      fill={isSelected ? 'rgba(200,100,32,0.22)' : 'rgba(200,100,32,0.12)'}
-                      stroke="#C86420"
-                      strokeWidth={isSelected ? 2 : 1.25}
-                    />
-                    <circle
-                      r={isSelected ? 11.5 : 9.5}
-                      fill={isSelected ? '#2A1F1A' : '#C86420'}
-                      stroke="#FFFFFF"
-                      strokeWidth="2.5"
-                    />
-                    <circle
-                      r="3.2"
-                      fill={isSelected ? '#FCEEE3' : '#FFFFFF'}
-                    />
-
-                    {/* Label Card on Map */}
-                    <g transform="translate(0, 26)">
-                      <rect
-                        x="-74"
-                        y="0"
-                        width="148"
-                        height="36"
-                        rx="18"
-                        fill={isSelected ? '#C86420' : '#FFFFFF'}
-                        stroke={isSelected ? '#C86420' : '#EADFD5'}
-                        strokeWidth={isSelected ? 1.5 : 1}
-                      />
-                      <text
-                        x="0"
-                        y="15"
-                        textAnchor="middle"
-                        fill={isSelected ? '#FFFFFF' : '#2A1F1A'}
-                        fontSize="11.5"
-                        fontWeight="700"
-                      >
-                        {item.stop}
-                      </text>
-                      <text
-                        x="0"
-                        y="29"
-                        textAnchor="middle"
-                        fill={isSelected ? '#FCEEE3' : '#786A5F'}
-                        fontSize="9.5"
-                      >
-                        {item.carsForStop.length}{' '}
-                        {item.carsForStop.length === 1 ? 'car' : 'cars'} ·{' '}
-                        {item.km} km · ~{item.etaMin}m
-                      </text>
-                    </g>
-                  </g>
-                );
-              })}
-
-              {/* Live Venue / User GPS Hub Pin */}
-              <g transform={`translate(${venuePoint.x}, ${venuePoint.y})`}>
-                <circle
-                  r="28"
-                  fill="rgba(42,31,26,0.10)"
-                  className="animate-pulse"
-                />
-                <circle
-                  r="14"
-                  fill="rgba(42,31,26,0.18)"
-                  stroke="#2A1F1A"
-                  strokeWidth="1.5"
-                />
-                <circle
-                  r="8"
-                  fill="#2A1F1A"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                />
-
-                <g transform="translate(0, -38)">
-                  <rect
-                    x="-64"
-                    y="0"
-                    width="128"
-                    height="26"
-                    rx="13"
-                    fill="#2A1F1A"
-                    stroke="#2A1F1A"
-                    strokeWidth="1.4"
-                  />
-                  <text
-                    x="0"
-                    y="16.5"
-                    textAnchor="middle"
-                    fill="#FFFFFF"
-                    fontSize="10.5"
-                    fontWeight="700"
-                  >
-                    {venueLocation.source === 'gps'
-                      ? 'My Live Location'
-                      : 'Venue Pickup Hub'}
-                  </text>
-                </g>
-              </g>
-            </g>
-          </svg>
+        {/* Real Interactive Leaflet OpenStreetMap Canvas */}
+        <div className="relative flex-1 p-3.5 bg-[#FFFFFF]">
+          <div
+            ref={mapContainerRef}
+            role="region"
+            aria-label="Interactive OpenStreetMap convoy route map"
+            className="chaloghar-leaflet-container h-[400px] sm:h-[465px] w-full rounded-2xl overflow-hidden border border-[#EADFD5]"
+          />
 
           {/* Bottom-Left Map Legend */}
-          <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full border border-[#EADFD5] bg-[#FFFFFF]/95 px-4 py-2 text-[11px] text-[#2A1F1A] shadow-sm">
+          <div className="pointer-events-none absolute bottom-6 left-6 z-[400] flex flex-wrap items-center gap-3 rounded-full border border-[#EADFD5] bg-[#FFFFFF]/95 px-4 py-2 text-[11px] text-[#2A1F1A] shadow-sm">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#2A1F1A]" />
-              Venue Hub
+              <span className="h-2.5 w-2.5 rounded-full bg-[#2A1F1A] ring-2 ring-[#C86420]/40" />
+              {venueLocation.source === 'gps'
+                ? 'Venue Pickup Hub (You)'
+                : 'Venue Hub'}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-[#C86420]" />
@@ -523,7 +550,7 @@ export function LiveRouteMap({
             {highlightedStop && (
               <button
                 type="button"
-                onClick={() => onSelectStop(null)}
+                onClick={() => handleSelectStopAndFocus(null)}
                 className="pointer-events-auto inline-flex items-center gap-1 font-semibold text-[#C86420] hover:underline cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -553,7 +580,7 @@ export function LiveRouteMap({
           {highlightedStop && (
             <button
               type="button"
-              onClick={() => onSelectStop(null)}
+              onClick={() => handleSelectStopAndFocus(null)}
               className="rounded-full border border-[#C86420] bg-[#C86420] px-3 py-1 text-xs font-semibold text-[#FFFFFF] hover:bg-[#B05315] cursor-pointer"
             >
               All
@@ -577,7 +604,7 @@ export function LiveRouteMap({
                   <button
                     type="button"
                     onClick={() =>
-                      onSelectStop(isSelected ? null : item.stop)
+                      handleSelectStopAndFocus(isSelected ? null : item.stop)
                     }
                     className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
                   >
@@ -595,7 +622,7 @@ export function LiveRouteMap({
                     </span>
                   </button>
                   <span className="font-mono text-[11px] text-[#786A5F] shrink-0 tabular-nums">
-                    {item.guestCount} {item.guestCount === 1 ? 'guest' : 'guests'} · ~{item.etaMin}m
+                    {item.km} km · ~{item.etaMin}m
                   </span>
                 </div>
 
@@ -614,7 +641,11 @@ export function LiveRouteMap({
                       return (
                         <div
                           key={`${item.stop}-${car.id}`}
-                          className="flex items-center justify-between gap-2 rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] px-3 py-2 text-xs"
+                          className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-xs ${
+                            isSelected
+                              ? 'border-[#C86420]/50 bg-[#FFFFFF]'
+                              : 'border-[#EADFD5] bg-[#FAF4EE]'
+                          }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
@@ -641,7 +672,9 @@ export function LiveRouteMap({
                             onClick={() => onCycleStatus(car.id)}
                             title="Click to flip car status"
                             className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-xs transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
-                              car.status === 'Departed'
+                              car.status === 'Reached Safely'
+                                ? 'bg-[#15803D] text-[#FFFFFF]'
+                                : car.status === 'Departed'
                                 ? 'bg-[#2A1F1A] text-[#FFFFFF]'
                                 : car.status === 'Boarding'
                                 ? 'bg-[#F5E6D3] text-[#8A5A2B]'
@@ -651,7 +684,8 @@ export function LiveRouteMap({
                             {car.status === 'Departed' && (
                               <Navigation className="inline h-2.5 w-2.5 mr-1 text-[#FCEEE3]" />
                             )}
-                            {car.status === 'Ready' && (
+                            {(car.status === 'Ready' ||
+                              car.status === 'Reached Safely') && (
                               <CheckCircle2 className="inline h-2.5 w-2.5 mr-1 text-[#FFFFFF]" />
                             )}
                             {car.status}

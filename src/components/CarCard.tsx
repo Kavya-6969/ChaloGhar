@@ -1,20 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Briefcase,
   CarFront,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   MapPin,
   MessageCircle,
   Navigation,
   Pencil,
+  ShieldAlert,
+  ShieldCheck,
   Users,
   Wrench,
 } from 'lucide-react';
 import { getCarPhotoUrl } from '../data/carPhotos';
-import { formatWhatsAppSlip } from '../solver/convoySolver';
+import {
+  buildGoogleMapsRouteUrl,
+  getStopCoordinates,
+} from '../data/stopCoordinates';
+import {
+  buildWhatsAppSendUrl,
+  formatWhatsAppSlip,
+  validateCar,
+} from '../solver/convoySolver';
 import { Car, CarValidation, Guest } from '../types/convoy';
 import { GuestChip } from './GuestChip';
 
@@ -24,13 +35,23 @@ interface CarCardProps {
   guests: Guest[];
   validation: CarValidation;
   movedGuestSet: Set<string>;
+  boardedGuestSet: Set<string>;
   guestById: Map<string, Guest>;
   highlightedStop: string | null;
   wasRecentlyAffected: boolean;
+  isHeavyFog: boolean;
   eventName: string;
+  venueLocation: { lat: number; lng: number };
+  draggedGuest: { guest: Guest; sourceCarId: string | null } | null;
   onEditGuest: (guest: Guest, carId: string) => void;
   onEditCar: (car: Car) => void;
   onCycleStatus: (carId: string) => void;
+  onOpenSos: (carId: string) => void;
+  onToggleBoarded: (guestId: string) => void;
+  onSetCarBoardedAll: (guestIds: string[], boarded: boolean) => void;
+  onDragStartGuest: (guestId: string, sourceCarId: string) => void;
+  onDragEndGuest: () => void;
+  onDropGuestOnCar: (targetCarId: string) => void;
 }
 
 export const CAR_ACCENTS = [
@@ -54,16 +75,28 @@ export function CarCard({
   guests,
   validation,
   movedGuestSet,
+  boardedGuestSet,
   guestById,
   highlightedStop,
   wasRecentlyAffected,
+  isHeavyFog,
   eventName,
+  venueLocation,
+  draggedGuest,
   onEditGuest,
   onEditCar,
   onCycleStatus,
+  onOpenSos,
+  onToggleBoarded,
+  onSetCarBoardedAll,
+  onDragStartGuest,
+  onDragEndGuest,
+  onDropGuestOnCar,
 }: CarCardProps) {
   const [copied, setCopied] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragCounterRef = useRef(0);
 
   const photoUrl = getCarPhotoUrl(car);
 
@@ -71,9 +104,24 @@ export function CarCard({
     setImgError(false);
   }, [photoUrl]);
 
+  useEffect(() => {
+    if (!draggedGuest) {
+      dragCounterRef.current = 0;
+      setIsDragOver(false);
+    }
+  }, [draggedGuest]);
+
   const isDisabled = car.status === 'Disabled';
   const isDeparted = car.status === 'Departed';
+  const isReachedSafely = car.status === 'Reached Safely';
   const isBoarding = car.status === 'Boarding';
+  const isCarLocked = isDisabled || isDeparted || isReachedSafely;
+
+  const isConvoyA =
+    isHeavyFog &&
+    !isDisabled &&
+    (validation.distinctStops.includes('Airport') ||
+      validation.distinctStops.includes('Railway Station'));
 
   const accent = CAR_ACCENTS[accentIndex % CAR_ACCENTS.length];
 
@@ -94,8 +142,93 @@ export function CarCard({
   const seatsOver = validation.seatsUsed > car.seatCapacity;
   const luggageOver = validation.luggageUsed > car.trunkCapacity;
 
-  const slipText = formatWhatsAppSlip(car, guests, validation, eventName);
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(slipText)}`;
+  const stopCoords = useMemo(() => {
+    return getStopCoordinates(
+      validation.distinctStops,
+      venueLocation.lat,
+      venueLocation.lng
+    );
+  }, [validation.distinctStops, venueLocation.lat, venueLocation.lng]);
+
+  const routeSummary = useMemo(() => {
+    if (stopCoords.length === 0) return null;
+    return stopCoords.reduce(
+      (furthest, cur) => (cur.km > furthest.km ? cur : furthest),
+      stopCoords[0]
+    );
+  }, [stopCoords]);
+
+  const mapsUrl = useMemo(() => {
+    if (isDisabled || validation.distinctStops.length === 0) return null;
+    return buildGoogleMapsRouteUrl(
+      venueLocation.lat,
+      venueLocation.lng,
+      validation.distinctStops
+    );
+  }, [isDisabled, venueLocation.lat, venueLocation.lng, validation.distinctStops]);
+
+  const slipText = formatWhatsAppSlip(
+    car,
+    guests,
+    validation,
+    eventName,
+    mapsUrl
+  );
+  const whatsappUrl = buildWhatsAppSendUrl(slipText, car.driverPhone);
+
+  const boardedCount = useMemo(
+    () => guests.filter((g) => boardedGuestSet.has(g.id)).length,
+    [guests, boardedGuestSet]
+  );
+  const allBoarded = guests.length > 0 && boardedCount === guests.length;
+
+  const canShowDropPreview =
+    isDragOver &&
+    draggedGuest !== null &&
+    draggedGuest.sourceCarId !== car.id;
+
+  const dropPreview = useMemo(() => {
+    if (!canShowDropPreview || !draggedGuest) return null;
+    if (isDisabled || isDeparted || isReachedSafely) {
+      return {
+        canDrop: false,
+        isValid: false,
+        headline: `Cannot drop here — ${car.label} is ${car.status}`,
+        detail: isDisabled
+          ? 'Car is disabled due to maintenance.'
+          : isReachedSafely
+          ? 'Car has already reached safely.'
+          : 'Car has already departed.',
+      };
+    }
+
+    const simulated = validateCar(car, [...guests, draggedGuest.guest]);
+    if (simulated.isValid) {
+      return {
+        canDrop: true,
+        isValid: true,
+        headline: `Drop ${draggedGuest.guest.name} into ${car.label} · 0 Conflicts`,
+        detail: `Preview: Seats ${simulated.seatsUsed}/${car.seatCapacity} · Trunk ${simulated.luggageUsed}/${car.trunkCapacity}`,
+      };
+    }
+
+    return {
+      canDrop: true,
+      isValid: false,
+      headline: `Conflict preview: ${simulated.conflicts
+        .map((c) => c.message)
+        .join(' · ')}`,
+      detail: `Dropping ${draggedGuest.guest.name} here will trigger a rule conflict.`,
+    };
+  }, [
+    canShowDropPreview,
+    draggedGuest,
+    isDisabled,
+    isDeparted,
+    isReachedSafely,
+    car,
+    guests,
+  ]);
 
   const handleCopySlip = async () => {
     try {
@@ -115,10 +248,43 @@ export function CarCard({
     window.setTimeout(() => setCopied(false), 2000);
   };
 
+  const driverAndPickupLine = car.gateLandmark?.trim()
+    ? `${car.driver} • ${car.gate} (${car.gateLandmark.trim()})`
+    : `${car.driver} • ${car.gate}`;
+
   return (
     <article
+      onDragEnter={(e) => {
+        if (!draggedGuest || draggedGuest.sourceCarId === car.id) return;
+        e.preventDefault();
+        dragCounterRef.current += 1;
+        setIsDragOver(true);
+      }}
+      onDragOver={(e) => {
+        if (!draggedGuest || draggedGuest.sourceCarId === car.id) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = isCarLocked ? 'none' : 'move';
+      }}
+      onDragLeave={() => {
+        if (!draggedGuest || draggedGuest.sourceCarId === car.id) return;
+        dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+        if (dragCounterRef.current === 0) {
+          setIsDragOver(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragCounterRef.current = 0;
+        setIsDragOver(false);
+        if (!draggedGuest || draggedGuest.sourceCarId === car.id) return;
+        onDropGuestOnCar(car.id);
+      }}
       className={`group/card flex h-full flex-col justify-between overflow-hidden rounded-3xl border bg-[#FFFFFF] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-        isDisabled
+        dropPreview
+          ? dropPreview.isValid
+            ? 'border-2 border-dashed border-[#C86420] bg-[#FCEEE3]/20 ring-2 ring-[#C86420]/20'
+            : 'border-2 border-dashed border-[#B84A39] bg-[#FBEAE8]/25 ring-2 ring-[#B84A39]/20'
+          : isDisabled
           ? 'border-[#EADFD5] opacity-95'
           : wasRecentlyAffected
           ? 'border-[#C86420]'
@@ -132,14 +298,30 @@ export function CarCard({
         style={{ backgroundColor: accent.hex }}
       />
 
-      {/* Clean Card Header: Car Pill + Status/Edit + Studio Photo + Title */}
-      <div className="px-5 pt-4">
+      {/* Card Header: 1 Clean Top Row (Car + PIN + optional Convoy A | Status + SOS icon + Edit icon) */}
+      <div className="px-6 pt-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="rounded-full border border-[#EADFD5] bg-[#FAF4EE] px-2.5 py-0.5 font-mono text-xs font-bold text-[#2A1F1A]">
-            {car.label}
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-mono text-xs font-bold text-[#2A1F1A] whitespace-nowrap">
+              {car.label}
+            </span>
+            <span
+              title="4-Digit Boarding PIN"
+              className="inline-flex items-center rounded-full border border-[#EADFD5] bg-[#FAF4EE] px-2 py-0.5 font-mono text-[11px] font-bold text-[#9A4712] whitespace-nowrap"
+            >
+              PIN: {car.boardingPin}
+            </span>
+            {isConvoyA && (
+              <span
+                title="Heavy Fog Convoy A (Airport & Railway Station)"
+                className="inline-flex items-center rounded-full border border-[#F59E0B]/40 bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E] whitespace-nowrap"
+              >
+                Convoy A
+              </span>
+            )}
+          </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {isDisabled ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBEAE8] px-3 py-1 text-xs font-semibold whitespace-nowrap text-[#B84A39]">
                 <Wrench className="h-3.5 w-3.5 text-[#B84A39]" />
@@ -150,21 +332,30 @@ export function CarCard({
                 type="button"
                 onClick={() => onCycleStatus(car.id)}
                 title={
-                  isDeparted
-                    ? 'Departed (passengers locked). Click to reset to Ready'
+                  isReachedSafely
+                    ? 'Reached Safely. Click to reset to Ready'
+                    : isDeparted
+                    ? 'Departed. Click to mark Reached Safely'
                     : isBoarding
                     ? 'Boarding now. Click to mark Departed'
                     : 'Ready. Click to mark Boarding'
                 }
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420] ${
-                  isDeparted
+                  isReachedSafely
+                    ? 'bg-[#15803D] text-[#FFFFFF] hover:bg-[#166534]'
+                    : isDeparted
                     ? 'bg-[#2A1F1A] text-[#FFFFFF] hover:bg-[#3A2C25]'
                     : isBoarding
                     ? 'bg-[#F5E6D3] text-[#8A5A2B] hover:bg-[#EEDAC1]'
                     : 'bg-[#C86420] text-[#FFFFFF] hover:bg-[#B05315]'
                 }`}
               >
-                {isDeparted ? (
+                {isReachedSafely ? (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#FFFFFF]" />
+                    Reached Safely
+                  </>
+                ) : isDeparted ? (
                   <>
                     <Navigation className="h-3.5 w-3.5 text-[#FCEEE3]" />
                     Departed
@@ -185,6 +376,16 @@ export function CarCard({
 
             <button
               type="button"
+              onClick={() => onOpenSos(car.id)}
+              title={`SOS & Emergency Details for ${car.label}`}
+              aria-label={`SOS for ${car.label}`}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#DC2626] text-[#FFFFFF] shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#B91C1C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => onEditCar(car)}
               aria-label={`Edit ${car.label}`}
               title={`Edit ${car.label}`}
@@ -196,7 +397,7 @@ export function CarCard({
         </div>
 
         {/* Clean Warm Studio Vehicle Photo Header */}
-        <div className="mt-3 overflow-hidden rounded-xl border border-[#EADFD5]/80 bg-[#F4EBE1]">
+        <div className="mt-4 overflow-hidden rounded-xl border border-[#EADFD5]/80 bg-[#F4EBE1]">
           {!imgError ? (
             <img
               src={photoUrl}
@@ -206,7 +407,7 @@ export function CarCard({
               className={`h-28 w-full object-cover rounded-xl bg-[#F4EBE1] transition-transform duration-500 group-hover/card:scale-105 ${
                 isDisabled
                   ? 'opacity-40'
-                  : isDeparted
+                  : isDeparted || isReachedSafely
                   ? 'opacity-85'
                   : 'opacity-100'
               }`}
@@ -220,18 +421,22 @@ export function CarCard({
           )}
         </div>
 
-        {/* Crisp Car Title & Driver Metadata */}
-        <div className="mt-3">
-          <h3 className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-[#2A1F1A]">
-            <span className="truncate">{car.name}</span>
+        {/* Car Name + Single Combined Driver & Gate Landmark Line */}
+        <div className="mt-4">
+          <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#2A1F1A] truncate">
+            {car.name}
           </h3>
-          <p className="text-xs text-[#786A5F] truncate">
-            {car.driver} • {car.gate}
+          <p
+            className="mt-0.5 text-xs text-[#786A5F] truncate"
+            title={driverAndPickupLine}
+          >
+            {driverAndPickupLine}
           </p>
         </div>
       </div>
 
-      <div className="flex-1 px-5 pb-5 pt-3">
+      {/* Card Body with Generous p-6 Horizontal Padding */}
+      <div className="flex-1 px-6 pb-6 pt-4">
         {/* Clean Capacity Bars */}
         <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#EADFD5] bg-[#FAF4EE] p-3.5">
           <div>
@@ -295,8 +500,8 @@ export function CarCard({
           </div>
         </div>
 
-        {/* Primary Drop Stops */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+        {/* Drop Stops Row */}
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#786A5F] mr-1">
             <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#FCEEE3] text-[#C86420]">
               <MapPin className="h-3 w-3" />
@@ -327,98 +532,170 @@ export function CarCard({
                       className="h-1.5 w-1.5 rounded-full bg-[#FCEEE3]"
                     />
                   )}
-                  {stop}
+                  <span>{stop}</span>
                 </span>
               );
             })
           )}
         </div>
 
+        {/* Rule Conflict Warning (if any) */}
+        {!isDisabled && !validation.isValid && (
+          <div
+            role="alert"
+            className="mt-3 flex items-center gap-2 rounded-2xl border border-[#B84A39]/30 bg-[#FBEAE8] px-3 py-2 text-xs font-semibold text-[#B84A39]"
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {validation.conflicts.map((c) => c.message).join(' · ')}
+            </span>
+          </div>
+        )}
+
+        {/* Live Drag-and-Drop Conflict Preview Banner */}
+        {dropPreview && (
+          <div
+            role="status"
+            className={`mt-3 rounded-2xl border px-3.5 py-2.5 text-xs ${
+              dropPreview.isValid
+                ? 'border-[#C86420]/40 bg-[#FCEEE3] text-[#9A4712]'
+                : 'border-[#B84A39]/40 bg-[#FBEAE8] text-[#B84A39]'
+            }`}
+          >
+            <p className="font-semibold flex items-center gap-1.5">
+              {dropPreview.isValid ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{dropPreview.headline}</span>
+            </p>
+            <p className="mt-0.5 text-[11px] opacity-90">{dropPreview.detail}</p>
+          </div>
+        )}
+
+        {/* Boarding Checklist Summary Header */}
+        {!isDisabled && guests.length > 0 && (
+          <div className="mt-4 flex items-center justify-between gap-2 px-0.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#786A5F]">
+              <ClipboardCheck className="h-3.5 w-3.5 text-[#C86420]" />
+              Boarding ({boardedCount}/{guests.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onSetCarBoardedAll(
+                  guests.map((g) => g.id),
+                  !allBoarded
+                )
+              }
+              className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-[#C86420] hover:bg-[#FCEEE3] cursor-pointer transition-colors"
+            >
+              {allBoarded ? 'Uncheck all' : 'Mark all boarded'}
+            </button>
+          </div>
+        )}
+
         {/* Passenger List */}
-        <div className="mt-4 space-y-2">
+        <div className="mt-2.5 space-y-2">
           {isDisabled ? (
             <div className="rounded-2xl border border-dashed border-[#EADFD5] bg-[#FAF4EE] px-4 py-6 text-center text-xs text-[#786A5F]">
               Flat tire reported on {car.label}. All passengers have been moved to active vehicles.
             </div>
           ) : guests.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#EADFD5] bg-[#FAF4EE] px-4 py-6 text-center text-xs text-[#786A5F]">
-              No passengers assigned to this car.
+              {draggedGuest && draggedGuest.sourceCarId !== car.id
+                ? `Drop ${draggedGuest.guest.name} here to assign to ${car.label}.`
+                : 'No passengers assigned to this car.'}
             </div>
           ) : (
             guests.map((guest) => (
               <GuestChip
                 key={guest.id}
                 guest={guest}
+                carId={car.id}
                 isMoved={movedGuestSet.has(guest.id)}
+                isBoarded={boardedGuestSet.has(guest.id)}
+                isCarLocked={isCarLocked}
                 guestById={guestById}
                 highlightedStop={highlightedStop}
                 onEdit={(g) => onEditGuest(g, car.id)}
+                onToggleBoarded={onToggleBoarded}
+                onDragStartGuest={onDragStartGuest}
+                onDragEndGuest={onDragEndGuest}
               />
             ))
           )}
         </div>
       </div>
 
-      {/* Card Footer: Validation & Share/Copy Slip */}
-      <div className="flex items-center justify-between gap-2 border-t border-[#EADFD5] px-5 py-3.5 bg-[#FFFFFF]">
+      {/* Card Footer: 1 Clean Action Row (Left: Route ETA & km | Right: Icon-only Copy + WhatsApp) */}
+      <div className="flex items-center justify-between gap-3 border-t border-[#EADFD5] px-6 py-4 bg-[#FFFFFF]">
         <div className="min-w-0">
           {isDisabled ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBEAE8] px-3 py-1 text-xs font-semibold text-[#B84A39]">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#B84A39]" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B84A39]">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               Offline
             </span>
-          ) : validation.isValid ? (
-            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#2A1F1A]">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#FCEEE3] text-[#C86420]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
+          ) : routeSummary && mapsUrl ? (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Open ${car.label} route in Google Maps (${validation.distinctStops.join(' → ')})`}
+              className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#786A5F] hover:text-[#C86420] transition-colors whitespace-nowrap truncate"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C86420]" />
+              <span>
+                ~{routeSummary.etaMin} min • {routeSummary.km} km
               </span>
-              Valid
+            </a>
+          ) : routeSummary ? (
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#786A5F] whitespace-nowrap">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C86420]" />
+              <span>
+                ~{routeSummary.etaMin} min • {routeSummary.km} km
+              </span>
             </span>
           ) : (
-            <span
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#FBEAE8] px-3 py-1 text-xs font-semibold text-[#B84A39] truncate"
-              title={validation.conflicts.map((c) => c.message).join(' | ')}
-            >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#B84A39]" />
-              <span className="truncate">
-                {validation.conflicts[0]?.message || 'Conflict'}
-              </span>
-            </span>
+            <span className="text-xs text-[#786A5F]">No stops assigned</span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopySlip}
+            aria-label={copied ? 'Copied departure slip' : 'Copy departure slip'}
+            title={copied ? 'Copied!' : 'Copy departure slip'}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420] ${
+              copied
+                ? 'border-[#C86420] bg-[#FCEEE3] text-[#C86420]'
+                : 'border-[#EADFD5] bg-[#FFFFFF] text-[#2A1F1A] hover:border-[#C86420] hover:bg-[#FCEEE3] hover:text-[#C86420]'
+            }`}
+          >
+            {copied ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+          </button>
+
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            title={`Send ${car.label} departure slip on WhatsApp`}
-            aria-label={`Send ${car.label} departure slip on WhatsApp`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#EADFD5] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#2A1F1A] shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C86420]/50 hover:bg-[#FCEEE3] hover:text-[#C86420] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420]"
+            title={
+              car.driverPhone
+                ? `Send ${car.label} slip directly to ${car.driver} on WhatsApp`
+                : `Send ${car.label} slip on WhatsApp`
+            }
+            aria-label={`Send ${car.label} on WhatsApp`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#C86420] px-3.5 py-2 text-xs font-semibold text-[#FFFFFF] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#B05315] hover:shadow-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420]"
           >
-            <MessageCircle className="h-3.5 w-3.5 text-[#C86420]" />
-            WhatsApp
+            <MessageCircle className="h-3.5 w-3.5 text-[#FFFFFF]" />
+            <span>WhatsApp</span>
           </a>
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            className="group inline-flex items-center gap-1.5 rounded-full bg-[#C86420] px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#B05315] hover:shadow-md whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C86420]"
-          >
-            {copied ? (
-              <>
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-md bg-[#FFFFFF]/20 text-[#FFFFFF]">
-                  <Check className="h-3 w-3" />
-                </span>
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 text-[#FFFFFF]" />
-                Copy Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
     </article>

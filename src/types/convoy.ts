@@ -2,14 +2,22 @@ export type FamilyGroup = string;
 
 export type DropStop = string;
 
-export type CarStatus = 'Ready' | 'Boarding' | 'Departed' | 'Disabled';
+export type CarStatus =
+  | 'Ready'
+  | 'Boarding'
+  | 'Departed'
+  | 'Reached Safely'
+  | 'Disabled';
 
 export interface Car {
   id: string;
   label: string;
   name: string;
   driver: string;
+  driverPhone?: string;
   gate: string;
+  gateLandmark?: string;
+  boardingPin: string;
   seatCapacity: number;
   trunkCapacity: number;
   status: CarStatus;
