@@ -10,7 +10,7 @@ import PillButton from "./PillButton";
 import Crosshair from "./Crosshair";
 import { EASE, fadeUp, stagger } from "./motion";
 
-export default function Hero({ onLaunch }) {
+export default function Hero({ onLaunch, heroCtaRef, isPastHero = false }) {
   const openRef = useRef(0);
   const open = useMotionValue(0);
 
@@ -77,27 +77,28 @@ export default function Hero({ onLaunch }) {
           <motion.h1
             id="hero-title"
             variants={fadeUp}
-            className="mt-4 max-w-[960px] text-balance text-[clamp(2.15rem,4.6vw,4.1rem)] leading-[1.02] font-semibold tracking-[-0.05em] text-white"
+            className="mt-4 max-w-[960px] text-balance text-[clamp(2.15rem,4.6vw,4.1rem)] leading-[1.06] font-semibold tracking-[-0.045em] text-white md:max-w-none md:whitespace-nowrap"
           >
-            <span className="block">Every relative home.</span>
-            <span className="block">
-              <em className="serif-accent">Zero</em> 1 AM{" "}
-              <em className="serif-accent">drama.</em>
-            </span>
+            <span className="text-white">Shaadi done.</span>{" "}
+            <span className="text-zinc-400">Convoy sorted.</span>
           </motion.h1>
 
-          <motion.p
-            variants={fadeUp}
-            className="mt-3 max-w-[620px] text-balance text-[0.92rem] leading-[1.6] font-normal tracking-[-0.005em] text-[#A1A1AA] sm:text-[1rem]"
+          <motion.div
+            ref={heroCtaRef}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{
+              opacity: isPastHero ? 0 : 1,
+              y: isPastHero ? -10 : 0,
+            }}
+            transition={{ duration: 0.25, ease: EASE }}
+            aria-hidden={isPastHero ? true : undefined}
+            className={`mt-6 ${isPastHero ? "pointer-events-none" : ""}`}
           >
-            Smart carpool &amp; convoy dispatch for family events.
-          </motion.p>
-
-          <motion.div variants={fadeUp} className="mt-5">
             <PillButton
               href="#ride"
-              variant="white"
+              variant="glass"
               size="lg"
+              tabIndex={isPastHero ? -1 : undefined}
               onClick={(e) => {
                 if (onLaunch) {
                   e.preventDefault();
@@ -106,7 +107,12 @@ export default function Hero({ onLaunch }) {
               }}
             >
               Ride It
-              <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+              <ArrowRight
+                size={16}
+                strokeWidth={2.2}
+                aria-hidden="true"
+                className="transition-transform duration-200 group-hover:translate-x-1"
+              />
             </PillButton>
           </motion.div>
         </motion.div>
